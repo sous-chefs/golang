@@ -50,3 +50,11 @@ golang_package 'golang.org/x/example/hello' do
   action :remove
 end
 ```
+
+## Execution options
+
+Set `home` for accounts with custom home directories. Root defaults to
+`/root`. Pass additional variables via `environment` and set `timeout`
+in seconds. Use `install_flags` and `build_flags` arrays with one entry
+per argument. Set `build_directory` to run builds inside a module.
+An explicit update always runs the configured installation command.

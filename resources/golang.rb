@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'uri'
+require 'shellwords'
+
 provides :golang
 unified_mode true
 
@@ -19,6 +22,12 @@ property :source_version, String, default: '1.26.3'
 property :source_method, String, default: 'all.bash'
 property :scm, [true, false], default: true
 property :scm_packages, [String, Array], default: %w(git mercurial)
+property :checksum, String, regex: /\A[0-9a-f]{64}\z/i
+property :source_checksum, String, regex: /\A[0-9a-f]{64}\z/i
+property :source_timeout, Integer, callbacks: { 'must be positive' => proc(&:positive?) }
+property :profile_path, String, default: '/etc/profile.d/golang.sh'
+property :manage_profile, [true, false], default: true
+property :preserve_workspace, [true, false], default: false
 property :arch, String, default: lazy {
   case node['kernel']['machine']
   when 'x86_64'
@@ -61,7 +70,17 @@ action_class do
   end
 
   def archive_path(url)
-    ::File.join(Chef::Config[:file_cache_path], 'go', ::File.basename(url))
+    name = ::URI.parse(url).path.to_s.split('/', -1).last
+    raise ArgumentError, 'Missing archive filename' if name.to_s.empty? || %w(. ..).include?(name)
+
+    ::File.join(Chef::Config[:file_cache_path], 'go', name)
+  end
+
+  def installed_version?(executable, version)
+    return false unless ::File.executable?(executable)
+
+    result = shell_out(executable, 'version')
+    result.exitstatus.zero? && result.stdout.split[2] == "go#{version}"
   end
 
   def bootstrap_root
@@ -111,7 +130,8 @@ action :install do
     recursive true
   end
 
-  template '/etc/profile.d/golang.sh' do
+  template new_resource.profile_path do
+    only_if { new_resource.manage_profile }
     cookbook 'golang'
     source 'golang.sh.erb'
     mode new_resource.directory_mode
@@ -135,12 +155,13 @@ action :install do
 
     remote_file binary_archive do
       source url
+      checksum new_resource.checksum if new_resource.checksum
     end
 
     archive_file binary_archive do
       destination go_version_root
       strip_components 1
-      not_if "#{go_bin} version | grep #{new_resource.version}"
+      not_if { installed_version?(go_bin, new_resource.version) }
     end
 
     link go_root do
@@ -153,13 +174,14 @@ action :install do
 
     remote_file bootstrap_archive do
       source url
-      not_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      checksum new_resource.checksum if new_resource.checksum
+      not_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
 
     archive_file bootstrap_archive do
       destination bootstrap_root
       strip_components 1
-      not_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      not_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
 
     build_essential
@@ -179,16 +201,18 @@ action :install do
 
     remote_file source_archive do
       source url
-      not_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      checksum new_resource.source_checksum if new_resource.source_checksum
+      not_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
 
     archive_file source_archive do
       destination go_root
       strip_components 1
-      not_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      not_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
 
     execute 'build-golang' do
+      timeout new_resource.source_timeout if new_resource.source_timeout
       cwd "#{go_root}/src"
       command "./#{new_resource.source_method}"
       environment(
@@ -196,29 +220,32 @@ action :install do
         GOROOT: go_root,
         GOBIN: "#{go_root}/bin"
       )
-      not_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      not_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
 
     directory ::File.join(Chef::Config[:file_cache_path], 'go-bootstrap') do
       recursive true
       action :delete
-      only_if "test -x #{go_root}/bin/go && #{go_root}/bin/go version | grep #{new_resource.source_version}"
+      only_if { installed_version?(::File.join(go_root, 'bin', 'go'), new_resource.source_version) }
     end
   end
 end
 
 action :remove do
-  file '/etc/profile.d/golang.sh' do
+  file new_resource.profile_path do
+    only_if { new_resource.manage_profile }
     action :delete
   end
 
   directory new_resource.gobin do
     recursive true
+    not_if { new_resource.preserve_workspace }
     action :delete
   end
 
   directory new_resource.gopath do
     recursive true
+    not_if { new_resource.preserve_workspace }
     action :delete
   end
 
