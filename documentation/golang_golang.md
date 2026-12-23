@@ -57,3 +57,12 @@ golang 'source' do
   source_version '1.26.3'
 end
 ```
+
+## Installation controls
+
+Set SHA-256 `checksum` for the binary or bootstrap archive and
+`source_checksum` for the source archive. Query strings stay out of cache
+filenames. Set `source_timeout` in seconds for the build command.
+Use `profile_path` for another profile or `manage_profile false` to leave
+profiles untouched. Set `preserve_workspace true` to retain GOPATH and
+GOBIN during removal. Keep these directories separate from the SDK tree.

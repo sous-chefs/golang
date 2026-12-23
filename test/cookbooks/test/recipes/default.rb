@@ -19,6 +19,8 @@ package 'gcc'
 remote_directory '/tmp/helloWorld'
 
 golang_package 'golang.org/x/example/hello' do
+  timeout 600
+  install_flags ['-trimpath']
   owner 'golang'
   group 'golang'
 end
