@@ -5,6 +5,13 @@ This file is used to list changes made in each version of golang.
 Standardise files with files in sous-chefs/repo-management
 Standardise files with files in sous-chefs/repo-management
 
+## [7.1.0](https://github.com/sous-chefs/golang/compare/v7.0.0...v7.1.0) (2026-12-23)
+
+
+### Features
+
+* verify Go archives and configure package builds and workspaces ([#170](https://github.com/sous-chefs/golang/issues/170)) ([8e426c5](https://github.com/sous-chefs/golang/commit/8e426c5b260d841f2cfcae098b9777f1d4461ae2))
+
 ## [7.0.0](https://github.com/sous-chefs/golang/compare/v6.0.0...v7.0.0) (2026-05-13)
 
 
